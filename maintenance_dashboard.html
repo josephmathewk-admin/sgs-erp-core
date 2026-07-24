@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maintenance & Service Gate</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; padding: 20px; }
+        .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        h2 { color: #2c3e50; margin-top: 0; }
+        input, button { width: 100%; padding: 12px; margin: 8px 0; border-radius: 6px; border: 1px solid #ccc; box-sizing: border-box; }
+        button { background-color: #2980b9; color: white; border: none; font-weight: bold; cursor: pointer; }
+        button:hover { background-color: #3498db; }
+        .btn-check-out { background-color: #e74c3c; }
+        .btn-check-out:hover { background-color: #c0392b; }
+        .list-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-bottom: 1px solid #eee; }
+        .list-item:last-child { border-bottom: none; }
+        .tag-input { width: 80px; padding: 6px; margin-right: 10px; display: inline-block; }
+    </style>
+</head>
+<body>
+
+    <h2>🔧 Maintenance & Service Gate</h2>
+
+    <!-- Section 1: Active on Site -->
+    <div class="card">
+        <h3>👷 Currently On Site</h3>
+        <div id="active-workers-list">Loading...</div>
+    </div>
+
+    <!-- Section 2: Ad-Hoc Check In -->
+    <div class="card">
+        <h3>➕ New Ad-Hoc Contractor (e.g. AC Repair)</h3>
+        <input type="text" id="ah-name" placeholder="Full Name">
+        <input type="text" id="ah-phone" placeholder="Phone Number">
+        <input type="text" id="ah-purpose" placeholder="Purpose (e.g., AC Repair)">
+        <input type="text" id="ah-tag" placeholder="Assigned Tag No.">
+        <button onclick="adHocCheckIn()">Check In Contractor</button>
+    </div>
+
+    <!-- Section 3: Pre-Registered Laborers -->
+    <div class="card">
+        <h3>📋 Pre-Registered Labor Roster</h3>
+        <div id="roster-list">Loading...</div>
+    </div>
+
+    <script>
+        const API_BASE = 'https://sgs-erp-core.onrender.com/api';
+
+        async function fetchActiveWorkers() {
+            const res = await fetch(`${API_BASE}/visitors/active`);
+            const data = await res.json();
+            const list = document.getElementById('active-workers-list');
+            list.innerHTML = '';
+            
+            // Filter only maintenance/worker people
+            const workers = data.live_roster.filter(v => v.host_department === 'Maintenance');
+            
+            if(workers.length === 0) list.innerHTML = '<p>No workers currently on site.</p>';
+            
+            workers.forEach(w => {
+                list.innerHTML += `
+                    <div class="list-item">
+                        <div>
+                            <strong>${w.visitor_name}</strong><br>
+                            <small>Tag: ${w.pass_number} | Task: ${w.purpose_of_visit}</small>
+                        </div>
+                        <button class="btn-check-out" style="width:100px;" onclick="checkOut(${w.id})">Check Out</button>
+                    </div>
+                `;
+            });
+        }
+
+        async function fetchRoster() {
+            const res = await fetch(`${API_BASE}/workers/roster`);
+            const data = await res.json();
+            const list = document.getElementById('roster-list');
+            list.innerHTML = '';
+            
+            data.workers.forEach(w => {
+                list.innerHTML += `
+                    <div class="list-item">
+                        <div><strong>${w.name}</strong></div>
+                        <div style="display:flex; align-items:center;">
+                            <input type="text" id="tag-${w.id}" class="tag-input" placeholder="Tag #">
+                            <button style="width:80px; margin:0;" onclick="quickCheckIn(${w.id})">Check In</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        async function adHocCheckIn() {
+            const payload = {
+                full_name: document.getElementById('ah-name').value,
+                phone_number: document.getElementById('ah-phone').value,
+                purpose: document.getElementById('ah-purpose').value,
+                tag_number: document.getElementById('ah-tag').value
+            };
+            await fetch(`${API_BASE}/workers/ad-hoc`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            alert('Contractor Checked In Successfully!');
+            fetchActiveWorkers();
+        }
+
+        async function quickCheckIn(visitorId) {
+            const tagNumber = document.getElementById(`tag-${visitorId}`).value;
+            if(!tagNumber) return alert("Please assign a Tag Number!");
+
+            await fetch(`${API_BASE}/workers/check-in`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ visitor_id: visitorId, tag_number: tagNumber })
+            });
+            fetchActiveWorkers();
+        }
+
+        async function checkOut(logId) {
+            await fetch(`${API_BASE}/visitors/logs/${logId}/check-out`, { method: 'POST' });
+            fetchActiveWorkers();
+        }
+
+        // Load data on page start
+        fetchActiveWorkers();
+        fetchRoster();
+    </script>
+</body>
+</html>

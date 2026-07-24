@@ -62,11 +62,64 @@ class CheckInRequest(BaseModel):
     host_department: str
     purpose_of_visit: str
     pass_number: str
+class WorkerCheckInRequest(BaseModel):
+    visitor_id: int
+    tag_number: str
 
+class AdHocWorkerRequest(BaseModel):
+    full_name: str
+    phone_number: str
+    purpose: str
+    tag_number: str
 # ---------------------------------------------------------
 # ENDPOINTS
 # ---------------------------------------------------------
+@app.get("/api/workers/roster")
+def get_worker_roster(db: Session = Depends(get_db)):
+    """Gets all pre-registered laborers."""
+    workers = db.query(visitor_models.VisitorProfile).filter(
+        visitor_models.VisitorProfile.visitor_type == "Worker"
+    ).all()
+    return {"status": "Success", "workers": [{"id": w.id, "name": w.full_name, "phone": w.phone_number} for w in workers]}
 
+@app.post("/api/workers/check-in")
+def worker_quick_check_in(req: WorkerCheckInRequest, db: Session = Depends(get_db)):
+    """Checks in a pre-registered worker."""
+    new_log = visitor_models.VisitLog(
+        visitor_id=req.visitor_id,
+        host_department="Maintenance",
+        purpose_of_visit="Daily Labor",
+        pass_number=req.tag_number,
+        status="Active",
+        check_in_time=datetime.now(timezone.utc)
+    )
+    db.add(new_log)
+    db.commit()
+    return {"status": "Success"}
+
+@app.post("/api/workers/ad-hoc")
+def worker_adhoc_check_in(req: AdHocWorkerRequest, db: Session = Depends(get_db)):
+    """Registers and instantly checks in an unexpected contractor (like the AC guy)."""
+    # 1. Create the profile
+    new_worker = visitor_models.VisitorProfile(
+        full_name=req.full_name, phone_number=req.phone_number, visitor_type="Contractor"
+    )
+    db.add(new_worker)
+    db.commit()
+    db.refresh(new_worker)
+    
+    # 2. Check them in immediately
+    new_log = visitor_models.VisitLog(
+        visitor_id=new_worker.id,
+        host_department="Maintenance",
+        purpose_of_visit=req.purpose,
+        pass_number=req.tag_number,
+        status="Active",
+        check_in_time=datetime.now(timezone.utc)
+    )
+    db.add(new_log)
+    db.commit()
+    return {"status": "Success"}
 @app.post("/api/visitors/upload-roster")
 async def upload_roster(file: UploadFile = File(...), db: Session = Depends(get_db)):
     """Handles the manual administrative upload of student/parent rosters via CSV."""
@@ -317,3 +370,6 @@ def read_reception():
 @app.get("/admin")
 def read_admin():
     return FileResponse("admin_dashboard.html")
+@app.get("/maintenance")
+def read_maintenance():
+    return FileResponse("maintenance_dashboard.html")    
