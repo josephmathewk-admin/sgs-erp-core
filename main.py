@@ -312,7 +312,7 @@ def read_gate():
 
 @app.get("/reception")
 def read_reception():
-    return FileResponse("reception_master.html")
+    return FileResponse("Reception_Master.html")  # Changed to match capital R and M
 
 @app.get("/admin")
 def read_admin():
