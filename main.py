@@ -1,4 +1,6 @@
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import create_engine
@@ -302,3 +304,16 @@ def get_all_profiles(db: Session = Depends(get_db)):
             "token": p.qr_access_token
         })
     return {"status": "Success", "profiles": results}
+
+    # Tell FastAPI to serve your local files
+@app.get("/security")
+def read_gate():
+    return FileResponse("security_gate.html")
+
+@app.get("/reception")
+def read_reception():
+    return FileResponse("reception_master.html")
+
+@app.get("/admin")
+def read_admin():
+    return FileResponse("admin_dashboard.html")
