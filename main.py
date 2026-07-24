@@ -372,4 +372,36 @@ def read_admin():
     return FileResponse("admin_dashboard.html")
 @app.get("/maintenance")
 def read_maintenance():
-    return FileResponse("maintenance_dashboard.html")    
+    return FileResponse("maintenance_dashboard.html")  
+@app.post("/api/workers/upload-roster")
+async def upload_worker_roster(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Handles bulk upload of daily laborers via CSV."""
+    contents = await file.read()
+    buffer = io.StringIO(contents.decode('utf-8'))
+    reader = csv.DictReader(buffer)
+    
+    added_count = 0
+    for row in reader:
+        # Expected CSV schema: worker_name, worker_phone
+        w_name = row.get('worker_name')
+        w_phone = row.get('worker_phone')
+        
+        if not w_name or not w_phone:
+            continue
+            
+        existing = db.query(visitor_models.VisitorProfile).filter(
+            visitor_models.VisitorProfile.phone_number == w_phone
+        ).first()
+        
+        if not existing:
+            new_worker = visitor_models.VisitorProfile(
+                full_name=w_name,
+                phone_number=w_phone,
+                visitor_type="Worker",
+                is_permanent_pass=False # Workers use supervisor check-in, not QR codes
+            )
+            db.add(new_worker)
+            added_count += 1
+            
+    db.commit()
+    return {"status": "Success", "message": f"Successfully added {added_count} pre-registered workers."}  

@@ -11,8 +11,11 @@
         body { font-family: 'Segoe UI', sans-serif; background: var(--sgs-bg); margin: 0; padding: 30px; }
         .container { max-width: 1000px; margin: 0 auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
         h1 { color: var(--sgs-navy); border-bottom: 3px solid var(--sgs-gold); padding-bottom: 10px; }
-        .upload-section { background: #e2e8f0; padding: 20px; border-radius: 6px; margin-bottom: 30px; }
+        .upload-section { background: #e2e8f0; padding: 20px; border-radius: 6px; margin-bottom: 20px; }
+        .worker-section { background: #fae5d3; padding: 20px; border-radius: 6px; margin-bottom: 30px; border: 1px solid #e67e22; }
         .btn { background: var(--sgs-navy); color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .btn-worker { background: #e67e22; }
+        .btn-worker:hover { background: #d35400; }
         .qr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; margin-top: 20px; }
         .qr-card { border: 1px solid #ccc; padding: 20px; border-radius: 8px; text-align: center; background: #fafafa; }
         .qr-code { margin: 15px auto; display: flex; justify-content: center; }
@@ -21,24 +24,37 @@
 <body>
 
 <div class="container">
-    <h1>SGS Admin - QR Pass Generator</h1>
+    <h1>SGS Admin - Master Control Dashboard</h1>
     
+    <!-- PARENT UPLOAD SECTION -->
     <div class="upload-section">
-        <h3>1. Upload Trackz Roster (CSV)</h3>
+        <h3>1. Upload Parent / Trackz Roster (CSV)</h3>
         <p>Must have columns: <code>admission_no, student_name, parent_name, parent_phone</code></p>
         <input type="file" id="csvFile" accept=".csv">
         <button class="btn" onclick="uploadCSV()">Upload & Generate Tokens</button>
         <p id="uploadStatus" style="font-weight: bold; color: green;"></p>
     </div>
 
-    <h3>2. Generated Parent Passes</h3>
+    <!-- MAINTENANCE WORKER UPLOAD SECTION -->
+    <div class="worker-section">
+        <h3 style="margin-top:0; color: #d35400;">2. Upload Pre-Registered Worker Roster (CSV)</h3>
+        <p>Must have exactly these columns: <code>worker_name, worker_phone</code></p>
+        <input type="file" id="workerCsvFile" accept=".csv">
+        <button class="btn btn-worker" onclick="uploadWorkerRoster()">Upload Workers</button>
+        <p id="workerUploadStatus" style="font-weight: bold; color: #d35400;"></p>
+    </div>
+
+    <!-- QR GENERATION SECTION -->
+    <h3>3. Generated Parent Passes</h3>
     <button class="btn" onclick="loadProfiles()">Refresh QR List</button>
     <div class="qr-grid" id="qrGrid"></div>
 </div>
 
 <script>
     const API_BASE = 'https://sgs-erp-core.onrender.com/api/visitors';
+    const WORKER_API_BASE = 'https://sgs-erp-core.onrender.com/api/workers';
 
+    // --- PARENT UPLOAD LOGIC ---
     async function uploadCSV() {
         const fileInput = document.getElementById('csvFile');
         if (!fileInput.files[0]) return alert("Please select a CSV file.");
@@ -51,9 +67,26 @@
             const result = await response.json();
             document.getElementById('uploadStatus').textContent = result.message;
             loadProfiles();
-        } catch (e) { alert("Upload failed."); }
+        } catch (e) { alert("Parent upload failed."); }
     }
 
+    // --- WORKER UPLOAD LOGIC ---
+    async function uploadWorkerRoster() {
+        const fileInput = document.getElementById('workerCsvFile');
+        if (!fileInput.files[0]) return alert("Please select a CSV file for workers.");
+
+        const formData = new FormData();
+        formData.append("file", fileInput.files[0]);
+
+        try {
+            const response = await fetch(`${WORKER_API_BASE}/upload-roster`, { method: 'POST', body: formData });
+            const result = await response.json();
+            document.getElementById('workerUploadStatus').textContent = result.message;
+            fileInput.value = ''; // Clear the file input
+        } catch (e) { alert("Worker upload failed."); }
+    }
+
+    // --- QR DISPLAY LOGIC ---
     async function loadProfiles() {
         const grid = document.getElementById('qrGrid');
         grid.innerHTML = 'Loading...';
