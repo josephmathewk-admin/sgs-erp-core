@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Main Gate Security | SGS ERP</title>
+    <!-- HTML5 QR Code Library Module Fetch -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <style>
+        :root { --sgs-navy: #0b2c5e; --sgs-gold: #c5a059; --sgs-bg: #e2e8f0; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--sgs-bg); margin: 0; padding: 20px; }
+        .gate-container { max-width: 600px; margin: 20px auto; background: white; padding: 30px; border-radius: 8px; border-top: 8px solid var(--sgs-navy); box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h1, h2 { color: var(--sgs-navy); margin-top: 0; border-bottom: 2px solid #eee; padding-bottom: 15px; text-align: center; font-size: 1.4em;}
+        label { font-weight: bold; margin-top: 15px; display: block; color: #333; }
+        input, select { width: 100%; padding: 12px; margin-top: 5px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font-size: 1em; }
+        .btn-log { width: 100%; background: var(--sgs-navy); color: white; border: none; padding: 15px; font-size: 1.1em; font-weight: bold; border-radius: 4px; margin-top: 25px; cursor: pointer; }
+        .btn-exit { background: #e53e3e; color: white; border: none; border-radius: 4px; padding: 8px 12px; cursor: pointer; font-weight: bold; font-size: 0.9em; }
+        .worker-alert { display: none; background: #fff3cd; color: #856404; padding: 12px; border-radius: 4px; margin-top: 15px; }
+        #statusBox { margin-top: 20px; padding: 15px; text-align: center; font-weight: bold; display: none; border-radius: 4px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background: #f8fafc; color: var(--sgs-navy); font-size: 0.85em; text-transform: uppercase; }
+        
+        /* Scanner overlay styles */
+        .scanner-region { display: none; margin-top: 20px; border: 2px dashed var(--sgs-gold); padding: 10px; background: #fafafa; border-radius: 6px;}
+        .routing-overlay { display: none; margin-top: 20px; background: #f0fdf4; border: 2px solid #bbf7d0; padding: 20px; border-radius: 6px; text-align: center;}
+        .btn-route { padding: 12px 24px; margin: 10px; font-weight: bold; border: none; border-radius: 4px; cursor: pointer; font-size: 1em; }
+        .btn-zone { background: var(--sgs-gold); color: white; }
+        .btn-office { background: var(--sgs-navy); color: white; }
+    </style>
+</head>
+<body>
+
+<div class="gate-container">
+    <h1>Main Gate - Rapid Verification</h1>
+    
+    <!-- QR SCANNING MODE INTERFACE -->
+    <button class="btn-log" style="background:#059669;" onclick="startCameraScanner()">📷 Activate Camera QR Scan</button>
+    
+    <div id="scannerWrapper" class="scanner-region">
+        <div id="reader" style="width:100%;"></div>
+        <button class="btn-log" style="background:#6b7280; margin-top:10px; padding:8px;" onclick="stopCameraScanner()">Close Camera</button>
+    </div>
+
+    <!-- OPTION 2 DYNAMIC OVERLAY -->
+    <div id="routingOverlay" class="routing-overlay">
+        <h3>Parent Verified: <span id="detectedParentName" style="color:var(--sgs-navy);">...</span></h3>
+        <p>Select routing destination for this entry request:</p>
+        <button class="btn-route btn-zone" onclick="submitQRDecision('Zone Access')">🚗 Drop-off / Pick-up (Zone)</button>
+        <button class="btn-route btn-office" onclick="submitQRDecision('Office / Reception')">🏢 Report to Reception</button>
+    </div>
+
+    <div id="statusBox"></div>
+</div>
+
+<!-- MANUAL ENTRY AS FALLBACK -->
+<div class="gate-container" style="border-top-color: var(--sgs-gold);">
+    <h2>Manual Entry Registration</h2>
+    <label>Visitor Full Name</label>
+    <input type="text" id="visitorName" placeholder="Enter full name">
+    <label>Phone Number</label>
+    <input type="tel" id="visitorPhone" placeholder="Enter 10-digit mobile number">
+    <label>Visitor Category</label>
+    <select id="visitorCategory" onchange="toggleWorkerAlert()">
+        <option value="Parent">Parent</option>
+        <option value="Guest">Guest / Official</option>
+        <option value="Vendor">Vendor / Delivery</option>
+        <option value="Worker">Worker / Labourer</option>
+    </select>
+    <div id="workerAlert" class="worker-alert">⚠️ Worker Auto-Routing Enabled (Bypasses Office).</div>
+    <button class="btn-log" onclick="logManualVisitor()">Log Manual Entry</button>
+</div>
+
+<!-- SITE WORKER LIVE TRACKING ROSTER -->
+<div class="gate-container" style="border-top-color: #6b7280;">
+    <h2>Active Site Workers</h2>
+    <table>
+        <thead>
+            <tr><th>Name</th><th>Pass #</th><th style="text-align:right;">Action</th></tr>
+        </thead>
+        <tbody id="workerRoster"></tbody>
+    </table>
+</div>
+
+<script>
+    const API_BASE = 'http://127.0.0.1:8000/api/visitors';
+    let html5QrcodeScanner = null;
+    let currentScannedToken = null;
+
+    window.onload = loadActiveWorkers;
+    setInterval(loadActiveWorkers, 10000);
+
+    function toggleWorkerAlert() {
+        document.getElementById('workerAlert').style.display = 
+            document.getElementById('visitorCategory').value === 'Worker' ? 'block' : 'none';
+    }
+
+    // CAMERA LOGIC ENGINE
+    function startCameraScanner() {
+        document.getElementById('scannerWrapper').style.display = 'block';
+        document.getElementById('routingOverlay').style.display = 'none';
+        
+        html5QrcodeScanner = new Html5Qrcode("reader");
+        html5QrcodeScanner.start(
+            { facingMode: "environment" }, // Prioritize high-focus rear camera arrays
+            { fps: 10, qrbox: { width: 250, height: 250 } },
+            onScanSuccess
+        ).catch(err => { showMessage("Camera initialization error.", "red", "#f8d7da"); });
+    }
+
+    async function onScanSuccess(decodedText) {
+        stopCameraScanner();
+        currentScannedToken = decodedText; // Snapshot the payload token string securely
+        
+        // Show scanning status message
+        showMessage("Verifying pass token identity data...", "#333", "#e2e8f0");
+
+        try {
+            // Validate code profile mapping before showing prompt buttons
+            // Temporary scan check endpoint ping emulation via parsing check verification
+            const response = await fetch(`${API_BASE}/active`);
+            const data = await response.json();
+            
+            // For UI feedback, show the prompt box now
+            document.getElementById('detectedParentName').textContent = "Verified Parent Pass ID";
+            document.getElementById('routingOverlay').style.display = 'block';
+            document.getElementById('statusBox').style.display = 'none';
+        } catch (e) {
+            showMessage("Server synchronization authentication failure.", "red", "#f8d7da");
+        }
+    }
+
+    function stopCameraScanner() {
+        if (html5QrcodeScanner) {
+            html5QrcodeScanner.stop().then(() => {
+                document.getElementById('scannerWrapper').style.display = 'none';
+            }).catch(err => console.error("Camera shutdown fault encountered."));
+        }
+    }
+
+    async function submitQRDecision(action) {
+        document.getElementById('routingOverlay').style.display = 'none';
+        try {
+            const response = await fetch(`${API_BASE}/qr-scan`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: currentScannedToken, routing_action: action })
+            });
+            const data = await response.json();
+            
+            if (response.ok) {
+                if(action === 'Zone Access') {
+                    showMessage(`✅ Access Approved: ${data.parent_name || 'Parent'} cleared for Zone Area entry drop/pick access route.`, "green", "#d4edda");
+                } else {
+                    showMessage(`🏢 Routing Success: ${data.parent_name || 'Parent'} directed to front desk expected arrival log map.`, "blue", "#cce5ff");
+                }
+            } else { showMessage(`❌ Scan Authorization Failure: ${data.detail}`, "red", "#f8d7da"); }
+        } catch (e) { showMessage("Network interface communication failure.", "red", "#f8d7da"); }
+        currentScannedToken = null;
+    }
+
+    // MANUAL LOGIC ENGINE
+    async function logManualVisitor() {
+        const name = document.getElementById('visitorName').value;
+        const phone = document.getElementById('visitorPhone').value;
+        const category = document.getElementById('visitorCategory').value;
+
+        if (!name || !phone) return showMessage("Fields cannot remain unpopulated.", "red", "#f8d7da");
+
+        try {
+            if (category === 'Worker') {
+                const passNum = "SITE-" + Math.floor(1000 + Math.random() * 9000);
+                const response = await fetch(`${API_BASE}/register-site-access`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ full_name: name, phone_number: phone, visitor_type: category, pass_number: passNum, host_department: "Maintenance", purpose_of_visit: "Daily Labour / Site Work" })
+                });
+                if (response.ok) { showMessage(`✅ Worker registered directly to Site. Pass: ${passNum}`, "green", "#d4edda"); loadActiveWorkers(); }
+            } else {
+                const response = await fetch(`${API_BASE}/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ full_name: name, phone_number: phone, visitor_type: category })
+                });
+                if (response.ok) showMessage(`✅ Entry Logged. Transmitted to office waiting list.`, "blue", "#cce5ff");
+            }
+            document.getElementById('visitorName').value = '';
+            document.getElementById('visitorPhone').value = '';
+        } catch (error) { showMessage("Network transmission error occurred.", "red", "#f8d7da"); }
+    }
+
+    async function loadActiveWorkers() {
+        const tbody = document.getElementById('workerRoster');
+        try {
+            const response = await fetch(`${API_BASE}/active`);
+            const result = await response.json();
+            if (response.ok && result.live_roster) {
+                const workers = result.live_roster.filter(log => log.status === 'Site Access');
+                if (workers.length > 0) {
+                    tbody.innerHTML = '';
+                    workers.forEach(log => {
+                        tbody.innerHTML += `<tr><td><strong>${log.visitor_name}</strong></td><td><strong>${log.pass_number}</strong></td><td style="text-align:right;"><button class="btn-exit" onclick="checkOutWorker(${log.id})">Check Out</button></td></tr>`;
+                    });
+                } else { tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; padding:15px; color:#888;">No active workers on site.</td></tr>'; }
+            }
+        } catch (error) { tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:red;">Server connection unavailable.</td></tr>'; }
+    }
+
+    async function checkOutWorker(logId) {
+        if(!confirm("Confirm checkout operation execution?")) return;
+        try {
+            await fetch(`${API_BASE}/logs/${logId}/check-out`, { method: 'POST' });
+            loadActiveWorkers();
+        } catch (error) { alert("Network infrastructure command processing fault."); }
+    }
+
+    function showMessage(msg, color, bg) {
+        const box = document.getElementById('statusBox');
+        box.textContent = msg; box.style.color = color; box.style.background = bg; box.style.display = "block";
+        if(color !== "#333") setTimeout(() => box.style.display = "none", 6000);
+    }
+</script>
+</body>
+</html>

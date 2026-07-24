@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SGS Visitor Management System</title>
+    <style>
+        /* BRANDING & LAYOUT */
+        :root {
+            --sgs-navy: #0b2c5e;
+            --sgs-gold: #c5a059;
+            --sgs-bg: #f4f7f6;
+            --sgs-text: #333333;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--sgs-bg);
+            color: var(--sgs-text);
+            margin: 0;
+            padding: 0;
+        }
+        header {
+            background-color: var(--sgs-navy);
+            color: white;
+            padding: 20px 40px;
+            border-bottom: 5px solid var(--sgs-gold);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        header h1 { margin: 0; font-size: 1.5em; letter-spacing: 1px; }
+        header p { margin: 0; color: var(--sgs-gold); font-weight: bold; font-size: 0.9em; text-transform: uppercase; }
+        
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+            padding: 30px 40px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .full-width { grid-column: 1 / -1; }
+        
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 25px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            border-top: 4px solid var(--sgs-navy);
+        }
+        .card.reception { border-top-color: var(--sgs-gold); }
+        
+        h2 { margin-top: 0; color: var(--sgs-navy); font-size: 1.2em; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        
+        label { font-weight: 600; color: #555; display: block; margin-top: 15px; font-size: 0.9em; }
+        input, select { width: 100%; padding: 10px; margin-top: 5px; border-radius: 4px; border: 1px solid #ccc; box-sizing: border-box; }
+        input:focus, select:focus { outline: none; border-color: var(--sgs-gold); box-shadow: 0 0 0 2px rgba(197, 160, 89, 0.2); }
+        
+        button {
+            width: 100%; padding: 12px; margin-top: 20px; border: none; border-radius: 4px;
+            background-color: var(--sgs-navy); color: white; font-weight: bold; cursor: pointer; transition: 0.2s;
+        }
+        button:hover { background-color: #071e42; }
+        button.btn-gold { background-color: var(--sgs-gold); color: #fff; }
+        button.btn-gold:hover { background-color: #a88746; }
+        button.btn-exit { background-color: #e53e3e; width: auto; padding: 6px 12px; margin: 0; border-radius: 4px; }
+        button.btn-exit:hover { background-color: #c53030; }
+
+        .statusBox { margin-top: 15px; padding: 10px; border-radius: 4px; display: none; text-align: center; font-weight: bold; font-size: 0.9em; }
+        .success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+
+        /* ROSTER TABLE */
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background-color: #f8fafc; color: var(--sgs-navy); font-weight: 600; font-size: 0.9em; }
+        tr:hover { background-color: #fbfbfb; }
+        .empty-state { text-align: center; padding: 30px; color: #888; font-style: italic; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div>
+        <h1>THE SCHOOL OF THE GOOD SHEPHERD</h1>
+        <p>Visitor Management Architecture</p>
+    </div>
+    <div style="text-align: right; font-size: 0.9em;">
+        <strong>Campus Status:</strong> <span style="color: #48bb78;">Secured</span><br>
+        Trivandrum, Kerala
+    </div>
+</header>
+
+<div class="dashboard">
+    <!-- MODULE 1: OUTER GATE (SECURITY) -->
+    <div class="card">
+        <h2>🛡️ Outer Gate: Registration</h2>
+        <p style="font-size: 0.85em; color: #666; margin-top: -5px;">Step 1: Security creates the profile at the perimeter.</p>
+        
+        <label>Visitor Full Name</label>
+        <input type="text" id="fullName" placeholder="e.g., Ramesh Kumar">
+
+        <label>Phone Number</label>
+        <input type="tel" id="phoneNumber" placeholder="10-digit mobile number">
+
+        <label>Visitor Category</label>
+        <select id="visitorType">
+            <option value="Guest">Guest</option>
+            <option value="Parent">Parent</option>
+            <option value="Vendor">Vendor / Contractor</option>
+            <option value="Official">Government / Official</option>
+        </select>
+        
+        <button onclick="registerVisitor()">Register Visitor</button>
+        <div id="regStatus" class="statusBox"></div>
+    </div>
+
+    <!-- MODULE 2: RECEPTION DESK -->
+    <div class="card reception">
+        <h2>🏢 Reception Desk: Routing</h2>
+        <p style="font-size: 0.85em; color: #666; margin-top: -5px;">Step 2: Front desk authorizes entry to a department.</p>
+
+        <label>Visitor ID (Generated at Gate)</label>
+        <input type="number" id="visitorId" placeholder="Enter ID from Security">
+
+        <label>Routing Department</label>
+        <select id="hostDept">
+            <option value="Administration">Administration</option>
+            <option value="Accounts">Accounts</option>
+            <option value="Academics">Academics</option>
+            <option value="Site Office">Block B Construction Site</option>
+        </select>
+
+        <label>Purpose of Visit</label>
+        <input type="text" id="purpose" placeholder="e.g., Fee Payment, Principal Meeting">
+
+        <button class="btn-gold" onclick="checkInVisitor()">Grant Campus Entry</button>
+        <div id="checkInStatus" class="statusBox"></div>
+    </div>
+
+    <!-- MODULE 3: ACTIVE ROSTER -->
+    <div class="card full-width">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h2 style="margin: 0; border: none;">📡 Live Campus Dashboard</h2>
+            <button onclick="loadActiveVisitors()" style="width: auto; margin: 0; padding: 6px 15px; background: #eee; color: #333;">🔄 Refresh</button>
+        </div>
+        <p style="font-size: 0.85em; color: #666; margin-bottom: 15px;">Step 3: Security checks visitors out when they leave.</p>
+        
+        <table id="rosterTable">
+            <thead>
+                <tr>
+                    <th>Log #</th>
+                    <th>Visitor ID</th>
+                    <th>Department</th>
+                    <th>Purpose</th>
+                    <th>Entry Time</th>
+                    <th style="text-align: right;">Action</th>
+                </tr>
+            </thead>
+            <tbody id="rosterBody">
+                <!-- Data populated by JavaScript -->
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    const API_BASE = 'http://127.0.0.1:8000/api/visitors';
+
+    // Auto-load the dashboard when the page opens
+    window.onload = loadActiveVisitors;
+
+    async function registerVisitor() {
+        const name = document.getElementById('fullName').value;
+        const phone = document.getElementById('phoneNumber').value;
+        const type = document.getElementById('visitorType').value;
+        const statusBox = document.getElementById('regStatus');
+
+        if (!name || !phone) {
+            showStatus(statusBox, "Please fill out all fields.", "error");
+            return;
+        }
+
+        showStatus(statusBox, "Processing...", "");
+
+        try {
+            const response = await fetch(`${API_BASE}/register`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ full_name: name, phone_number: phone, visitor_type: type })
+            });
+            const result = await response.json();
+
+            if (response.ok) {
+                showStatus(statusBox, `Success: ID #${result.visitor_id} assigned. Send to Reception.`, "success");
+                document.getElementById('fullName').value = '';
+                document.getElementById('phoneNumber').value = '';
+                document.getElementById('visitorId').value = result.visitor_id; // Pass to Reception tab
+            } else {
+                showStatus(statusBox, `Error: ${result.detail || result.message}`, "error");
+            }
+        } catch (error) {
+            showStatus(statusBox, "Network Error. Is the backend running?", "error");
+        }
+    }
+
+    async function checkInVisitor() {
+        const vid = document.getElementById('visitorId').value;
+        const dept = document.getElementById('hostDept').value;
+        const purpose = document.getElementById('purpose').value;
+        const statusBox = document.getElementById('checkInStatus');
+
+        if (!vid || !purpose) {
+            showStatus(statusBox, "Please provide an ID and purpose.", "error");
+            return;
+        }
+
+        showStatus(statusBox, "Authorizing...", "");
+
+        try {
+            const response = await fetch(`${API_BASE}/${vid}/check-in`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ host_department: dept, purpose_of_visit: purpose })
+            });
+            const result = await response.json();
+
+            if (response.ok && result.status === "Success") {
+                showStatus(statusBox, `Entry Granted. Log #${result.log_id}`, "success");
+                document.getElementById('purpose').value = '';
+                document.getElementById('visitorId').value = '';
+                loadActiveVisitors(); // Update the dashboard instantly
+            } else {
+                showStatus(statusBox, `Denied: ${result.message}`, "error");
+            }
+        } catch (error) {
+            showStatus(statusBox, "Network Error.", "error");
+        }
+    }
+
+    async function loadActiveVisitors() {
+        const tbody = document.getElementById('rosterBody');
+        tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Loading active visitors...</td></tr>';
+
+        try {
+            const response = await fetch(`${API_BASE}/active`);
+            const result = await response.json();
+
+            if (response.ok && result.live_roster.length > 0) {
+                tbody.innerHTML = '';
+                result.live_roster.forEach(log => {
+                    const timeString = new Date(log.check_in_time + 'Z').toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                    
+                    const row = `<tr>
+                        <td><b>${log.id}</b></td>
+                        <td>ID: ${log.visitor_id}</td>
+                        <td>${log.host_department}</td>
+                        <td>${log.purpose_of_visit}</td>
+                        <td>${timeString}</td>
+                        <td style="text-align: right;">
+                            <button class="btn-exit" onclick="checkOutVisitor(${log.id})">Check Out</button>
+                        </td>
+                    </tr>`;
+                    tbody.innerHTML += row;
+                });
+            } else {
+                tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Campus is completely clear. No active visitors.</td></tr>';
+            }
+        } catch (error) {
+            tbody.innerHTML = '<tr><td colspan="6" class="empty-state" style="color:red;">Failed to load live data. Check backend connection.</td></tr>';
+        }
+    }
+
+    async function checkOutVisitor(logId) {
+        if(!confirm(`Are you sure you want to clock out Log #${logId}?`)) return;
+
+        try {
+            const response = await fetch(`${API_BASE}/logs/${logId}/check-out`, { method: 'POST' });
+            if (response.ok) {
+                loadActiveVisitors(); // Refresh the list to remove the person
+            } else {
+                alert("Failed to check out visitor.");
+            }
+        } catch (error) {
+            alert("Network Error.");
+        }
+    }
+
+    function showStatus(element, text, className) {
+        element.textContent = text;
+        element.className = "statusBox " + className;
+        element.style.display = "block";
+        if (className === "success") {
+            setTimeout(() => { element.style.display = "none"; }, 5000); // Auto-hide success after 5s
+        }
+    }
+</script>
+
+</body>
+</html>

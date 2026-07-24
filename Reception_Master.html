@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Master Reception | SGS ERP</title>
+    <style>
+        :root { --sgs-navy: #0b2c5e; --sgs-gold: #c5a059; --sgs-bg: #f4f7f6; --text-dark: #333; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--sgs-bg); color: var(--text-dark); margin: 0; padding: 0; }
+        header { background: var(--sgs-navy); color: white; padding: 15px 30px; border-bottom: 5px solid var(--sgs-gold); display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        header h1 { margin: 0; font-size: 1.5em; }
+        .header-controls { display: flex; align-items: center; gap: 20px; }
+        .clock { font-size: 1.2em; font-weight: 600; color: #e2e8f0; }
+        .btn-refresh { background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.3); padding: 8px 15px; border-radius: 4px; cursor: pointer; transition: 0.2s; }
+        .btn-refresh:hover { background: rgba(255,255,255,0.2); }
+        .container { padding: 20px 30px; max-width: 1400px; margin: 0 auto; display: grid; grid-template-columns: 350px 1fr; gap: 25px; }
+        .card { background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .card.form-card { border-top: 5px solid var(--sgs-gold); }
+        .card.roster-card { border-top: 5px solid var(--sgs-navy); }
+        h2 { color: var(--sgs-navy); margin-top: 0; border-bottom: 2px solid #eee; padding-bottom: 10px; font-size: 1.2em; }
+        label { font-weight: 600; color: #555; display: block; margin-top: 15px; font-size: 0.9em; }
+        input, select { width: 100%; padding: 12px; margin-top: 5px; border-radius: 4px; border: 1px solid #ccc; box-sizing: border-box; font-size: 1em; }
+        .btn-submit { width: 100%; padding: 14px; margin-top: 20px; border: none; border-radius: 4px; background: var(--sgs-gold); color: white; font-weight: bold; font-size: 1em; cursor: pointer; transition: 0.2s; }
+        .btn-submit:hover { background: #b08d4a; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { padding: 15px 12px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background: #f8fafc; color: var(--sgs-navy); font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.05em; }
+        .btn-exit { background: #e53e3e; color: white; border: none; border-radius: 4px; padding: 8px 16px; cursor: pointer; font-weight: bold; }
+        .btn-exit:hover { background: #c53030; }
+        .timer-badge { padding: 6px 12px; border-radius: 20px; font-weight: 600; font-size: 0.9rem; display: inline-block; min-width: 80px; text-align: center; }
+        .status-good { background-color: #dcfce7; color: #166534; }
+        .status-warning { background-color: #fef08a; color: #854d0e; }
+        .status-critical { background-color: #fee2e2; color: #991b1b; }
+        .statusBox { margin-top: 15px; padding: 10px; border-radius: 4px; display: none; text-align: center; font-weight: bold; font-size: 0.9em; }
+        .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>The School of The Good Shepherd - Reception Desk</h1>
+    <div class="header-controls">
+        <div class="clock" id="current-time">00:00:00 AM</div>
+        <button class="btn-refresh" onclick="forceRefresh()">🔄 Sync Now</button>
+    </div>
+</header>
+
+<div class="container">
+    <div class="card form-card">
+        <h2>Expected Arrivals</h2>
+        
+        <label>Select Arriving Visitor</label>
+        <select id="logSelect">
+            <option value="">-- Loading from Gate... --</option>
+        </select>
+
+        <label>Routing Department</label>
+        <select id="hostDept">
+            <option value="Administration">Administration</option>
+            <option value="Accounts">Accounts</option>
+            <option value="Academics">Academics</option>
+            <option value="Site Office">Block B Construction Site</option>
+        </select>
+
+        <label>Purpose of Visit</label>
+        <input type="text" id="purpose" placeholder="e.g., Fee Payment, Principal Meeting">
+
+        <button class="btn-submit" onclick="upgradePendingPass()">Issue Pass & Grant Entry</button>
+        <div id="checkInStatus" class="statusBox"></div>
+    </div>
+
+    <div class="card roster-card">
+        <h2>Live Waiting Queue & Roster</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Log # / Name</th>
+                    <th>Host Dept</th>
+                    <th>Purpose of Visit</th>
+                    <th>Arrival Time</th>
+                    <th>Wait Time</th>
+                    <th style="text-align: right;">Action</th>
+                </tr>
+            </thead>
+            <tbody id="rosterBody">
+                <!-- Data populated by JS -->
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    const API_BASE = 'http://127.0.0.1:8000/api/visitors';
+    let activeVisitors = [];
+
+    window.onload = () => {
+        updateClock();
+        forceRefresh();
+        setInterval(() => { updateClock(); renderTableTimers(); }, 1000);
+        setInterval(fetchLiveRoster, 5000);
+        setInterval(loadPendingLogs, 5000);
+    };
+
+    function forceRefresh() { loadPendingLogs(); fetchLiveRoster(); }
+    function updateClock() { document.getElementById('current-time').textContent = new Date().toLocaleTimeString('en-US'); }
+    function formatTime(date) { return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }); }
+    
+    function formatDuration(diffInSeconds) {
+        return `${Math.floor(diffInSeconds / 60)}m ${diffInSeconds % 60}s`;
+    }
+
+    function getTimerClass(diffInMinutes) {
+        if (diffInMinutes < 5) return 'status-good';
+        if (diffInMinutes < 15) return 'status-warning';
+        return 'status-critical';
+    }
+
+    async function loadPendingLogs() {
+        const select = document.getElementById('logSelect');
+        try {
+            const response = await fetch(`${API_BASE}/pending`);
+            const result = await response.json();
+            
+            if (response.ok && result.pending.length > 0) {
+                select.innerHTML = '<option value="">-- Select arriving person --</option>';
+                result.pending.forEach(log => {
+                    select.innerHTML += `<option value="${log.log_id}">${log.visitor_name} (${log.visitor_type})</option>`;
+                });
+            } else {
+                select.innerHTML = '<option value="">-- No recent gate registrations --</option>';
+            }
+        } catch (e) { select.innerHTML = '<option value="">-- Network Error --</option>'; }
+    }
+
+    async function upgradePendingPass() {
+        const logId = document.getElementById('logSelect').value;
+        const dept = document.getElementById('hostDept').value;
+        const purpose = document.getElementById('purpose').value;
+        const statusBox = document.getElementById('checkInStatus');
+
+        if (!logId) return showStatus(statusBox, "Error: Select a visitor from the list.", "error");
+        if (!purpose) return showStatus(statusBox, "Please enter a purpose for the visit.", "error");
+
+        const passNum = "PASS-" + Math.floor(1000 + Math.random() * 9000);
+
+        try {
+            const response = await fetch(`${API_BASE}/${logId}/check-in-upgrade`, { 
+                method: 'POST', 
+                headers: { 'Content-Type': 'application/json' }, 
+                body: JSON.stringify({ host_department: dept, purpose_of_visit: purpose, pass_number: passNum }) 
+            });
+            
+            if (response.ok) {
+                showStatus(statusBox, `Entry Granted! Pass ${passNum} issued.`, "success");
+                document.getElementById('purpose').value = '';
+                forceRefresh();
+            } else {
+                showStatus(statusBox, "Failed to update profile window.", "error");
+            }
+        } catch (e) { showStatus(statusBox, "Network Error.", "error"); }
+    }
+
+    async function fetchLiveRoster() {
+        try {
+            const response = await fetch(`${API_BASE}/active`);
+            const result = await response.json();
+            if (response.ok && result.live_roster) {
+                // Filter out workers AND automated quick zone drop-offs
+                activeVisitors = result.live_roster.filter(log => log.status !== 'Site Access' && log.status !== 'Zone Access');
+            }
+            renderTableTimers();
+        } catch (e) { console.error("Roster extraction failure."); }
+    }
+
+    function renderTableTimers() {
+        const tbody = document.getElementById('rosterBody');
+        if (activeVisitors.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 25px; color: #888;">No visitors currently waiting. Campus clear.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = '';
+        const currentTime = new Date();
+        
+        activeVisitors.forEach(log => {
+            const timeStr = log.check_in_time.includes('Z') ? log.check_in_time : log.check_in_time + 'Z';
+            const arrivalTime = new Date(timeStr);
+            const diffSec = Math.max(0, Math.floor((currentTime - arrivalTime) / 1000));
+            
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><strong>${log.visitor_name}</strong><br><small style="color:#888;">Log #${log.id} [${log.pass_number}]</small></td>
+                <td><strong>${log.host_department}</strong></td>
+                <td><span style="color:#555; font-size:0.9em;">${log.purpose_of_visit}</span></td>
+                <td>${formatTime(arrivalTime)}</td>
+                <td><span class="timer-badge ${getTimerClass(Math.floor(diffSec/60))}">${formatDuration(diffSec)}</span></td>
+                <td style="text-align: right;"><button class="btn-exit" onclick="checkOut(${log.id})">Mark Attended</button></td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    async function checkOut(logId) {
+        if(!confirm("Mark visitor as attended and clear from queue?")) return;
+        try {
+            await fetch(`${API_BASE}/logs/${logId}/check-out`, { method: 'POST' });
+            forceRefresh();
+        } catch (error) { alert("Network error during checkout operation."); }
+    }
+
+    function showStatus(el, msg, cls) { 
+        el.textContent = msg; el.className = "statusBox " + cls; el.style.display = "block"; 
+        setTimeout(() => el.style.display = "none", 5000); 
+    }
+</script>
+</body>
+</html>
